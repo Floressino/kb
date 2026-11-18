@@ -12,6 +12,17 @@ VIDEO_URL = re.compile(
     re.IGNORECASE,
 )
 
+
+PDF_ID = re.compile(
+    r"^[0-9a-f]{8}-"
+    r"[0-9a-f]{4}-"
+    r"[0-9a-f]{4}-"
+    r"[0-9a-f]{4}-"
+    r"[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+
+
 TAGS = [
     'p', 'br', 'b', 'strong', 'i', 'em', 'u',
     'h1', 'h2', 'h3', 'ul', 'ol', 'li',
@@ -37,6 +48,9 @@ def allowed_attribute(tag, name, value):
 
         if name == 'preload':
             return value in ('none', 'metadata')
+
+    if tag == 'div' and name == 'data-pdf-id':
+        return bool(PDF_ID.fullmatch(value))
 
     return False
 

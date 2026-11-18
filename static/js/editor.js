@@ -10,6 +10,26 @@ export function createEditor(initialHTML, pageId = null) {
   root.contentEditable = 'true';
   root.innerHTML = initialHTML || '<p><br></p>';
 
+  // Restore readable placeholders for PDF references saved by the server.
+  const restorePDFMarkers = () => {
+    const pdfIdPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    root.querySelectorAll('div[data-pdf-id]').forEach(marker => {
+      const pdfId = marker.getAttribute('data-pdf-id');
+
+      if (!pdfId || !pdfIdPattern.test(pdfId)) return;
+
+      marker.contentEditable = 'false';
+      marker.style.cssText =
+        'padding:16px;margin:12px 0;border:1px solid #d1d5db;' +
+        'border-radius:8px;background:#f8fafc;';
+      marker.textContent = '📄 PDF-документ';
+    });
+  };
+
+  restorePDFMarkers();
+
   const btn = (html, title, fn) => {
     const b = document.createElement('button');
     b.innerHTML = html;
@@ -269,6 +289,144 @@ export function createEditor(initialHTML, pageId = null) {
     input.click();
   };
 
+  const insertPDF = () => {
+    const MAX_SIZE = 50 * 1024 * 1024;
+    const selection = window.getSelection();
+    let savedRange = null;
+
+    if (selection && selection.rangeCount > 0) {
+      const candidate = selection.getRangeAt(0);
+      if (root.contains(candidate.commonAncestorContainer)) {
+        savedRange = candidate.cloneRange();
+      }
+    }
+
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pdf,application/pdf';
+
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+
+      if (!file.name.toLowerCase().endsWith('.pdf')) {
+        alert('Поддерживаются только PDF-файлы.');
+        return;
+      }
+
+      if (file.size === 0 || file.size > MAX_SIZE) {
+        alert('Размер PDF должен быть от 1 байта до 50 МиБ.');
+        return;
+      }
+
+      if (!state.csrf) {
+        alert('Сессия не готова. Обновите страницу и войдите снова.');
+        return;
+      }
+
+      const progressWrapper = document.createElement('div');
+      progressWrapper.contentEditable = 'false';
+      progressWrapper.style.cssText =
+        'margin:16px 0;padding:16px;background:#f9fafb;' +
+        'border-radius:8px;border:1px solid #e5e7eb;';
+
+      const progressText = document.createElement('div');
+      progressText.textContent = 'Загрузка PDF: 0%';
+      progressText.style.cssText = 'font-size:14px;margin-bottom:8px;';
+
+      const progressBar = document.createElement('progress');
+      progressBar.max = 100;
+      progressBar.value = 0;
+      progressBar.style.width = '100%';
+
+      progressWrapper.append(progressText, progressBar);
+      root.appendChild(progressWrapper);
+
+      const formData = new FormData();
+      formData.append('pdf', file);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/pdfs/upload', true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('X-CSRF-Token', state.csrf);
+
+      xhr.upload.onprogress = (event) => {
+        if (!event.lengthComputable) return;
+        const percent = Math.round(event.loaded / event.total * 100);
+        progressText.textContent = `Загрузка PDF: ${percent}%`;
+        progressBar.value = percent;
+      };
+
+      xhr.onload = () => {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          progressWrapper.remove();
+          let message = `Ошибка загрузки PDF (HTTP ${xhr.status})`;
+          try {
+            const error = JSON.parse(xhr.responseText);
+            if (error.error) message += ': ' + error.error;
+          } catch (_) {}
+          alert(message);
+          return;
+        }
+
+        let data;
+        try {
+          data = JSON.parse(xhr.responseText);
+          if (!data.id ||
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.id) ||
+              data.url !== `/api/pdfs/${data.id}`) {
+            throw new Error('Invalid PDF response');
+          }
+        } catch (_) {
+          progressWrapper.remove();
+          alert('Сервер вернул некорректный ответ PDF.');
+          return;
+        }
+
+        progressWrapper.remove();
+
+        const marker = document.createElement('div');
+        marker.setAttribute('data-pdf-id', data.id.toLowerCase());
+        marker.contentEditable = 'false';
+        marker.style.cssText =
+          'padding:16px;margin:12px 0;border:1px solid #d1d5db;' +
+          'border-radius:8px;background:#f8fafc;';
+        marker.textContent = `📄 PDF: ${data.filename || file.name}`;
+
+        const paragraph = document.createElement('p');
+        paragraph.appendChild(document.createElement('br'));
+
+        root.focus();
+        if (savedRange && root.contains(savedRange.commonAncestorContainer)) {
+          savedRange.deleteContents();
+          savedRange.insertNode(marker);
+        } else {
+          root.appendChild(marker);
+        }
+        marker.after(paragraph);
+
+        const range = document.createRange();
+        range.selectNodeContents(paragraph);
+        range.collapse(true);
+        const currentSelection = window.getSelection();
+        currentSelection.removeAllRanges();
+        currentSelection.addRange(range);
+
+        root.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+
+      xhr.onerror = () => {
+        progressWrapper.remove();
+        alert('Ошибка сети при загрузке PDF.');
+      };
+
+      xhr.onabort = () => progressWrapper.remove();
+      xhr.send(formData);
+    });
+
+    input.click();
+  };
+
   // Media uploads are disabled until encrypted v4 attachment storage is implemented.
   btn('</>', 'Блок кода', insertCode);
 
@@ -279,6 +437,7 @@ export function createEditor(initialHTML, pageId = null) {
     insertTable,
     insertCode,
     insertVideo,
+    insertPDF,
     getHTML() {
       root.querySelectorAll('pre[data-lang]').forEach(pre => {
         if (!pre.querySelector('code')) {
@@ -288,8 +447,24 @@ export function createEditor(initialHTML, pageId = null) {
           pre.append(code);
         }
       });
-      return root.innerHTML;
+      const copy = root.cloneNode(true);
+      const pdfIdPattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+      copy.querySelectorAll('div[data-pdf-id]').forEach(marker => {
+        const pdfId = marker.getAttribute('data-pdf-id');
+        if (!pdfId || !pdfIdPattern.test(pdfId)) return;
+
+        const cleanMarker = document.createElement('div');
+        cleanMarker.setAttribute('data-pdf-id', pdfId.toLowerCase());
+        marker.replaceWith(cleanMarker);
+      });
+
+      return copy.innerHTML;
     },
-    setHTML(html) { root.innerHTML = html; },
+    setHTML(html) {
+      root.innerHTML = html;
+      restorePDFMarkers();
+    },
   };
 }

@@ -1,6 +1,6 @@
 import json
 import uuid
-from .. import db, audit, access, video_links, content as safe_content
+from .. import db, audit, access, video_links, pdf_links, content as safe_content
 from ..utils import json_response
 
 
@@ -95,6 +95,9 @@ def create_page(req):
         video_links.bind_page_videos(
             conn, pid, req.user['user_id'], content
         )
+        pdf_links.bind_page_pdfs(
+            conn, pid, req.user['user_id'], content
+        )
         audit.log(req.user['user_id'], 'page.create', 'page', pid, conn=conn)
     return json_response({'id': pid})
 
@@ -121,6 +124,9 @@ def update_page(req, pid):
         if 'labels' in data:
             _labels(conn, pid, data['labels'])
         video_links.bind_page_videos(
+            conn, pid, req.user['user_id'], content
+        )
+        pdf_links.bind_page_pdfs(
             conn, pid, req.user['user_id'], content
         )
         audit.log(req.user['user_id'], 'page.update', 'page', pid, conn=conn)

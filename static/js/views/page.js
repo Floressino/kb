@@ -18,13 +18,54 @@ export async function renderPage(id) {
 
   const body = el('div', { class: 'article-body' });
   body.innerHTML = page.content || '<p><em>Пусто</em></p>';
+
+  // Convert server-approved PDF markers into protected PDF viewers.
+  const pdfIdPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  body.querySelectorAll('div[data-pdf-id]').forEach(marker => {
+    const pdfId = marker.getAttribute('data-pdf-id');
+
+    if (!pdfId || !pdfIdPattern.test(pdfId)) {
+      marker.textContent = 'Некорректная ссылка на PDF.';
+      return;
+    }
+
+    const viewer = document.createElement('div');
+    viewer.style.cssText =
+      'margin:16px 0;border:1px solid #e5e7eb;' +
+      'border-radius:8px;overflow:hidden;';
+
+    const iframe = document.createElement('iframe');
+    iframe.src = `/api/pdfs/${pdfId.toLowerCase()}`;
+    iframe.title = 'Просмотр PDF-документа';
+    iframe.loading = 'lazy';
+    iframe.style.cssText =
+      'display:block;width:100%;height:680px;border:0;';
+    iframe.setAttribute('referrerpolicy', 'same-origin');
+
+    const link = document.createElement('a');
+    link.href = iframe.src;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = '📄 Открыть PDF в новой вкладке';
+    link.style.cssText =
+      'display:block;padding:12px 16px;' +
+      'border-top:1px solid #e5e7eb;';
+
+    viewer.append(iframe, link);
+    marker.replaceWith(viewer);
+  });
+
   const { highlightAllIn } = await import('../highlight.js');
   highlightAllIn(body);
 
   const labels = (page.labels || []).map(l => el('span', { class: 'label-chip' }, l));
   const actions = el('div', { style: 'display:flex;gap:8px;margin:12px 0;flex-wrap:wrap;' });
   
-  const hasContent = page.content && page.content.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim().length > 0;
+  const hasTextContent = Boolean(page.content && page.content.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim().length > 0);
+  const hasPDFContent = body.querySelector('iframe[src^="/api/pdfs/"]') !== null;
+  const hasContent = hasTextContent || hasPDFContent;
 
   if (canEdit) {
     actions.append(el('button', { class: 'btn', onclick: () => navigate(`#/edit/${id}`) }, '✏ Редактировать'));

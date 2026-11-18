@@ -197,7 +197,8 @@ export async function renderEditor(existing) {
       el('div', { class: 'sidebar-section-title' }, '⚡ Быстрые действия'),
       el('div', { class: 'quick-action-btn', onclick: () => editor.insertTable() }, '📊 Вставить таблицу'),
       el('div', { class: 'quick-action-btn', onclick: () => editor.insertCode() }, '💻 Блок кода'),
-      el('div', { class: 'quick-action-btn', onclick: () => editor.insertVideo() }, '🎬 Загрузить видео')
+      el('div', { class: 'quick-action-btn', onclick: () => editor.insertVideo() }, '🎬 Загрузить видео'),
+      el('div', { class: 'quick-action-btn', onclick: () => editor.insertPDF() }, '📄 Добавить PDF')
     )
   );
 
