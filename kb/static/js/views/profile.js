@@ -1,3 +1,5 @@
+import { createPasswordSecurityCard } from './password_security.js';
+
 import {
   state, el, api, renderProfile, renderTree,
 } from '../app.js';
@@ -11,6 +13,10 @@ import {
 
 export async function renderProfilePage() {
   const profileUser = state.user;
+
+  const securityCard =
+    createPasswordSecurityCard(profileUser);
+
 
   const treeModeSelect = el('select', {
     id: 'tree-view-mode',
@@ -186,6 +192,7 @@ export async function renderProfilePage() {
       roleCard,
       settingsCard,
       treeSettingsCard,
+      securityCard,
       modCard,
       adminCard,
       competenceCard
