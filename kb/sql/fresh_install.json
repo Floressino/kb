@@ -15,7 +15,8 @@
     "13_pdf_import_file_gc.sql",
     "14_tree_preferences.sql",
     "15_article_types.sql",
-    "16_password_management.sql"
+    "16_password_management.sql",
+    "17_video_storage.sql"
   ],
   "excluded": [
     "01_schema.sql",
@@ -29,6 +30,7 @@
     "13_pdf_import_file_gc.sql": "Durable garbage collection queue for expired PDF imports",
     "14_tree_preferences.sql": "Personal article tree display preferences",
     "15_article_types.sql": "Article type catalog and revision-local selection",
-    "16_password_management.sql": "Personal password management, attempt limits and session revocation"
+    "16_password_management.sql": "Personal password management, attempt limits and session revocation",
+    "17_video_storage.sql": "Video storage locations and migration jobs"
   }
 }

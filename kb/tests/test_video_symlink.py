@@ -7,6 +7,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from pathlib import Path as StoragePath
+from app import video_storage_io as storage_io
+from app.video_storage import StorageRoot
+from app.video_storage_registry import StorageLocation
+
+
 from app.handlers import videos
 
 
@@ -27,6 +33,8 @@ with tempfile.TemporaryDirectory() as directory:
         "id": uuid.UUID(video_id),
         "uploaded_by": uuid.UUID(user_id),
         "page_id": None,
+        "video_storage_id": "17000000-0000-4000-8000-000000000001",
+        "hls_storage_id": "17000000-0000-4000-8000-000000000002",
         "storage_name": storage_name,
         "media_type": "video/mp4",
         "byte_size": target.stat().st_size,
@@ -38,7 +46,7 @@ with tempfile.TemporaryDirectory() as directory:
     )
 
     with (
-        patch.object(videos, "VIDEO_DIR", root),
+        patch.object(storage_io, "get_location", return_value=StorageLocation("17000000-0000-4000-8000-000000000001", "video", StorageRoot("legacy_video", "video", StoragePath(root), True), "")),
         patch.object(videos.db, "query", return_value=metadata),
     ):
         response = videos.get_video(request, video_id)

@@ -9,6 +9,13 @@ from . import handlers
 
 app_router = Router()
 handlers.register(app_router)
+from .handlers import video_storage_migrations
+video_storage_migrations.register(app_router)
+
+from .handlers import video_storage_admin
+
+video_storage_admin.register(app_router)
+
 
 STATIC_DIR = os.environ.get("STATIC_DIR", os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'static')))
 

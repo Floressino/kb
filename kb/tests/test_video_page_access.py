@@ -6,6 +6,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from pathlib import Path as StoragePath
+from app import video_storage_io as storage_io
+from app.video_storage import StorageRoot
+from app.video_storage_registry import StorageLocation
+
+
 from app.handlers import videos
 
 
@@ -37,6 +43,8 @@ with tempfile.TemporaryDirectory() as directory:
         "id": VIDEO_ID,
         "uploaded_by": OWNER_ID,
         "page_id": PAGE_ID,
+        "video_storage_id": "17000000-0000-4000-8000-000000000001",
+        "hls_storage_id": "17000000-0000-4000-8000-000000000002",
         "storage_name": STORAGE_NAME,
         "media_type": "video/mp4",
         "byte_size": len(CONTENT),
@@ -55,7 +63,7 @@ with tempfile.TemporaryDirectory() as directory:
         raise AssertionError("Unexpected database query")
 
     with (
-        patch.object(videos, "VIDEO_DIR", folder),
+        patch.object(storage_io, "get_location", return_value=StorageLocation("17000000-0000-4000-8000-000000000001", "video", StorageRoot("legacy_video", "video", StoragePath(folder), True), "")),
         patch.object(videos.db, "query", side_effect=fake_query),
     ):
         with patch.object(
