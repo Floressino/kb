@@ -37,8 +37,8 @@ def restore(req, pid, vid):
                    (v['title'], number, req.user['user_id'], pid), conn)
         content = dict(v['content'])
         content['html'] = safe_content.clean(content.get('html', ''))
-        db.execute('INSERT INTO page_revisions(page_id,version,title,content,editor_id,competency_id) VALUES(%s,%s,%s,%s::jsonb,%s,%s)',
-                   (pid, number, v['title'], json.dumps(content), req.user['user_id'], v.get('competency_id')), conn)
+        db.execute('INSERT INTO page_revisions(page_id,version,title,content,editor_id,competency_id,article_type_id) VALUES(%s,%s,%s,%s::jsonb,%s,%s,%s)',
+                   (pid, number, v['title'], json.dumps(content), req.user['user_id'], v.get('competency_id'), v.get('article_type_id')), conn)
         video_links.bind_page_videos(conn, pid, req.user['user_id'], content['html'])
         pdf_import_binding.bind_page_imports(
             conn,

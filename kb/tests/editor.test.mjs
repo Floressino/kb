@@ -15,6 +15,7 @@ class Node {
   append(...children) { this.children.push(...children.flat().filter(c => c != null && c !== false)); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
   addEventListener(type, fn) { (this.events[type] ||= []).push(fn); }
+  get options() { return this.children; }
   get textContent() { return this.children.map(c => c instanceof Node ? c.textContent : String(c)).join(''); }
   set textContent(value) { this.replaceChildren(value); }
 }
@@ -51,6 +52,8 @@ async function harness({ spaces = [], tree = [], existing = null, error = null, 
     if (method === 'GET' && url === '/api/admin/spaces') return spaces;
     if (method === 'GET' && url === '/api/tree') return tree;
     if (method === 'GET' && url === '/api/competencies/catalog') return typeof catalog === 'function' ? catalog() : catalog;
+    if (method === 'GET' && url === '/api/article-types')
+      return [{ id: 'type-1', name: 'Инструкция' }];
     if (respond) return respond(method, url, body);
     if (error) throw typeof error === 'string' ? new Error(error) : error;
     return method === 'PUT'

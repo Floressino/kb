@@ -41,9 +41,10 @@ class ReleasePackagingTests(unittest.TestCase):
         self.assertNotIn('02_seed.sql', order)
         for name in order:
             self.assertTrue((sql / name).is_file(), name)
-        self.assertEqual(order[-5:], ['09_pdf_uploads.sql', '10_question_imports.sql',
+        self.assertEqual(order[-7:], ['09_pdf_uploads.sql', '10_question_imports.sql',
                                      '11_article_competency.sql', '12_pdf_imports.sql',
-                                     '13_pdf_import_file_gc.sql'])
+                                     '13_pdf_import_file_gc.sql',
+            '14_tree_preferences.sql', '15_article_types.sql'])
 
     def test_llm_endpoint_contract_is_documented(self):
         readme = (APP / 'README.md').read_text()

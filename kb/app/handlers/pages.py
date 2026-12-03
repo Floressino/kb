@@ -1,7 +1,7 @@
 import json
 import uuid
 from .. import db, audit, access, video_links, pdf_links, article_competency, content as safe_content
-from .. import pdf_import_binding
+from .. import pdf_import_binding, article_types
 from ..utils import json_response, ConflictError
 
 
@@ -33,23 +33,43 @@ def _public(p):
 def tree(req):
     if not req.user:
         return json_response([])
-    rows = db.query('''SELECT p.* FROM pages p JOIN spaces s ON s.id=p.space_id
+    rows = db.query('''SELECT p.*,pr.competency_id,
+        pr.content AS revision_content,
+        pr.article_type_id,
+        at.name AS article_type_name
+        FROM pages p JOIN spaces s ON s.id=p.space_id
+        LEFT JOIN page_revisions pr
+          ON pr.page_id=p.id AND pr.version=p.current_version
+        LEFT JOIN article_types at
+          ON at.id=pr.article_type_id
         LEFT JOIN space_members sm ON sm.space_id=s.id AND sm.user_id=%s
         WHERE p.deleted_at IS NULL AND (s.owner_id=%s OR %s OR sm.user_id IS NOT NULL OR s.visibility='internal')
         ORDER BY p.title LIMIT 1000''', (req.user['user_id'], req.user['user_id'], 'admin' in req.user['roles']))
-    return json_response([_public(p) for p in rows if access.page(req.user, p)])
+    result = []
+    for p in rows:
+        if not access.page(req.user, p):
+            continue
+        item = _public(p)
+        item.update(article_competency.project({
+            'competency_id': p.get('competency_id'),
+            'content': p.get('revision_content'),
+        }))
+        item.update(article_types.project(p))
+        result.append(item)
+    return json_response(result)
 
 
 def get_page(req, pid):
     p = _page(pid)
     if not access.page(req.user, p):
         return json_response({'error': 'not found'}, '404 Not Found')
-    rev = db.query('SELECT content,competency_id FROM page_revisions WHERE page_id=%s AND version=%s',
+    rev = db.query('SELECT pr.content,pr.competency_id,         pr.article_type_id,at.name AS article_type_name         FROM page_revisions pr         LEFT JOIN article_types at ON at.id=pr.article_type_id         WHERE pr.page_id=%s AND pr.version=%s',
                    (pid, p['current_version']), one=True)
     result = _public(p)
     result['can_edit'] = access.page(req.user, p, write=True)
     result['content'] = safe_content.clean((rev or {}).get('content', {}).get('html', ''))
     result.update(article_competency.project(rev))
+    result.update(article_types.project(rev))
     result['labels'] = [r['name'] for r in db.query('''SELECT l.name FROM labels l JOIN page_labels pl ON l.id=pl.label_id
         WHERE pl.page_id=%s''', (pid,))]
     return json_response(result)
@@ -95,6 +115,7 @@ def create_page(req):
     try:
         with db.transaction() as conn:
             selection = article_competency.choose(data, conn=conn)
+            article_type_id = article_types.choose(data, conn=conn)
             if parent:
                 pp = _page(parent, conn)
                 if not pp or str(pp['space_id']) != sid or not access.page(req.user, pp, conn=conn):
@@ -102,8 +123,8 @@ def create_page(req):
             pid = db.query('''INSERT INTO pages(space_id,parent_id,title,created_by,updated_by,current_version)
                 VALUES(%s,%s,%s,%s,%s,1) RETURNING id''',
                 (sid, parent, title, req.user['user_id'], req.user['user_id']), one=True, conn=conn)['id']
-            db.execute('INSERT INTO page_revisions(page_id,version,title,content,editor_id,competency_id) VALUES(%s,1,%s,%s::jsonb,%s,%s)',
-                       (pid, title, json.dumps(article_competency.content(content, selection)), req.user['user_id'], selection['competency_id']), conn)
+            db.execute('INSERT INTO page_revisions(page_id,version,title,content,editor_id,competency_id,article_type_id) VALUES(%s,1,%s,%s::jsonb,%s,%s,%s)',
+                       (pid, title, json.dumps(article_competency.content(content, selection)), req.user['user_id'], selection['competency_id'], article_type_id), conn)
             _labels(conn, pid, data.get('labels', []))
             video_links.bind_page_videos(
                 conn, pid, req.user['user_id'], content
@@ -133,9 +154,10 @@ def update_page(req, pid):
             p = _page(pid, conn, lock=True)
             if not access.page(req.user, p, write=True, conn=conn):
                 raise PermissionError('Page access denied')
-            previous = db.query('SELECT content,competency_id FROM page_revisions WHERE page_id=%s AND version=%s',
+            previous = db.query('SELECT pr.content,pr.competency_id,         pr.article_type_id,at.name AS article_type_name         FROM page_revisions pr         LEFT JOIN article_types at ON at.id=pr.article_type_id         WHERE pr.page_id=%s AND pr.version=%s',
                                 (pid, p['current_version']), one=True, conn=conn)
             selection = article_competency.choose(data, previous, conn)
+            article_type_id = article_types.choose(data, previous, conn)
             title, content = _payload(data, p['title'])
             if data.get('space_id') and valid(data['space_id']) != str(p['space_id']):
                 raise PermissionError('Moving pages is not supported')
@@ -147,8 +169,8 @@ def update_page(req, pid):
             version = p['current_version'] + 1
             db.execute('''UPDATE pages SET title=%s,parent_id=%s,current_version=%s,updated_by=%s,
                 updated_at=now(),status='draft' WHERE id=%s''', (title, parent, version, req.user['user_id'], pid), conn)
-            db.execute('INSERT INTO page_revisions(page_id,version,title,content,editor_id,competency_id) VALUES(%s,%s,%s,%s::jsonb,%s,%s)',
-                       (pid, version, title, json.dumps(article_competency.content(content, selection)), req.user['user_id'], selection['competency_id']), conn)
+            db.execute('INSERT INTO page_revisions(page_id,version,title,content,editor_id,competency_id,article_type_id) VALUES(%s,%s,%s,%s::jsonb,%s,%s,%s)',
+                       (pid, version, title, json.dumps(article_competency.content(content, selection)), req.user['user_id'], selection['competency_id'], article_type_id), conn)
             if 'labels' in data:
                 _labels(conn, pid, data['labels'])
             video_links.bind_page_videos(

@@ -78,6 +78,63 @@ export async function renderEditor(existing) {
   }
   await loadCompetencies();
 
+  const articleTypeSelect = el('select', {
+    id: 'article-type',
+  });
+
+  const articleTypeMessage = el('p', {
+    role: 'status',
+    class: 'cm-muted',
+  });
+
+  let articleTypesLoaded = false;
+
+  articleTypeSelect.append(
+    el('option', { value: '' }, 'Без вида')
+  );
+
+  try {
+    const types = await api(
+      'GET', '/api/article-types'
+    );
+
+    if (!Array.isArray(types)) {
+      throw new Error('Invalid article type catalog');
+    }
+
+    for (const type of types) {
+      articleTypeSelect.append(
+        el('option', {
+          value: type.id,
+        }, type.name)
+      );
+    }
+
+    articleTypesLoaded = true;
+  } catch (_) {
+    articleTypeMessage.textContent =
+      'Каталог видов недоступен. Прежний вид будет сохранён.';
+  }
+
+  if (existing?.article_type_id &&
+      !Array.from(articleTypeSelect.options).some(
+        o => o.value === existing.article_type_id
+      )) {
+    articleTypeSelect.append(
+      el('option', {
+        value: existing.article_type_id,
+      }, existing.article_type_name ||
+         'Ранее выбранный вид')
+    );
+  }
+
+  articleTypeSelect.value =
+    existing?.article_type_id || '';
+
+  articleTypeSelect.disabled =
+    !canSave || !articleTypesLoaded;
+
+
   const main = $('#main');
   main.style.padding = '0';
   main.style.background = '#fff';
@@ -320,6 +377,10 @@ export async function renderEditor(existing) {
       parent_id: selectedParent,
       labels: labelsField.getLabels(),
       competency_id: competencyId,
+      ...(articleTypesLoaded ? {
+        article_type_id:
+          articleTypeSelect.value || null,
+      } : {}),
     };
 
     if (pendingPDFImports.size > 0) {
@@ -467,6 +528,11 @@ export async function renderEditor(existing) {
   });
 
   const sidebar = el('div', { class: 'editor-sidebar' },
+    el('div', { class: 'card' },
+      el('label', { for: 'article-type' }, 'Вид статьи'),
+      articleTypeSelect,
+      articleTypeMessage
+    ),
     el('div', { class: 'card' },
       el('label', { for: 'article-competency' }, 'Основная компетенция'), competencySelect, competencyMessage,
       el('button', { type: 'button', class: 'btn secondary', onclick: loadCompetencies }, 'Обновить каталог компетенций')
